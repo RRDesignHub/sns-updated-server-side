@@ -22,6 +22,6 @@ studentRouter.get("/details/:id", verifyToken, getSingleStudent);
 studentRouter.get("/:studentID", verifyToken, getSingleStudent);
 
 // DELETE: /api/students/:id
-studentRouter.delete("/:id", verifyToken, deleteStudent);
+studentRouter.delete("/:studentID", verifyToken, deleteStudent);
 
 export default studentRouter;

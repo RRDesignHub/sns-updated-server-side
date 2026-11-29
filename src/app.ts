@@ -7,6 +7,7 @@ import studentRouter from "./student/studentRoutes";
 import subjectRouter from "./subject/subjectRoutes";
 import examRouter from "./exam/examRoutes";
 import resultRouter from "./result/resultRoutes";
+import studentPaymentRouter from "./studentPayments/studentPaymentRoutes";
 
 const app = express();
 // Body parser middleware
@@ -15,7 +16,7 @@ app.use(
   cors({
     origin: [
       "https://sn-school-dashboard.netlify.app",
-      "http://localhost:5173",
+      "http://localhost:5174",
     ],
   }),
 );
@@ -32,7 +33,7 @@ app.get("/", (req: Request, res: Response) => {
 app.use("/api/users", userRouter);
 app.use("/api/students", studentRouter);
 app.use("/api/subjects", subjectRouter);
-
+app.use("/api/payments", studentPaymentRouter);
 app.use("/api/exams", examRouter);
 
 app.use("/api/result", resultRouter);
