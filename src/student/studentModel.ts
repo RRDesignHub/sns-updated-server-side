@@ -66,4 +66,8 @@ studentSchema.index(
   },
 );
 
-export default mongoose.model<Student>("Student", studentSchema);
+// ✅ Define the model as StudentModel
+const StudentModel = mongoose.model<Student>("Student", studentSchema);
+
+// ✅ Export default (so it can be imported as `import studentModel from ...`)
+export default StudentModel;

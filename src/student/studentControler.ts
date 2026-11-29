@@ -196,17 +196,7 @@ const getSingleStudent = async (
   try {
     const { id } = req.params; // Can be Mongo _id, studentID, or classRoll
 
-    // Validate if ID is a valid Mongo ObjectId
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-
-    // Build query to find by ObjectId, studentID, or classRoll
-    const query = {
-      $or: [
-        ...(isObjectId ? [{ _id: id }] : []),
-        { studentID: id },
-        { classRoll: id },
-      ],
-    };
+    const query: any = { id };
 
     const student = await studentModel.findOne(query);
 

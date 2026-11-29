@@ -5,7 +5,7 @@ import {
   IStudentSearchQuery,
   IStudentSearchResponse,
 } from "./resultTypes";
-import { Student } from "./../student/studentModel";
+import studentModel from "./../student/studentModel";
 import { Exam } from "./../exam/examModel";
 import { Result } from "./resultModel";
 import { ClassSubject } from "./../subject/subjectModel";
@@ -24,7 +24,7 @@ const searchStudent = async (
     if (className && classRoll && academicYear) {
       query = { className, classRoll: classRoll, session: academicYear };
     } else if (studentId) {
-      query = { studentId };
+      query = { studentID: studentId};
     } else {
       const error = createHttpError(
         400,
@@ -33,7 +33,7 @@ const searchStudent = async (
       return next(error);
     }
 
-    const student = (await Student.findOne(query).select(
+    const student = (await studentModel.findOne(query).select(
       "_id studentID studentName classRoll className",
     )) as IStudentSearchResponse;
 
@@ -177,7 +177,7 @@ const createResult = async (
     }
 
     // ========== FIND STUDENT ==========
-    const student = await Student.findById(studentId);
+    const student = await studentModel.findById(studentId);
     if (!student) {
       const error = createHttpError(404, "শিক্ষার্থী পাওয়া যায়নি");
       return next(error);
