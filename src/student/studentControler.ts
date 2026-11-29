@@ -255,8 +255,8 @@ const deleteStudent = async (
   next: NextFunction,
 ) => {
   try {
-    const { sdudentID } = req.params;
-    const query = { studentID: sdudentID };
+    const { studentID } = req.params;
+    const query = { studentID: studentID };
     // 3. Find and Delete the Student
     const deletedStudent = await studentModel.findOneAndDelete(query);
     if (!deletedStudent) {
