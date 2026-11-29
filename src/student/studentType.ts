@@ -18,7 +18,7 @@ export interface Student {
   bloodGroup: "A+" | "A-" | "B+" | "B-" | "O+" | "O-" | "AB+" | "AB-";
   religion: "Islam" | "Hindu" | "Christian" | "Buddhist";
   image?: string;
-  admissionFee: number;
+  addedBy: string;
   isActive?: boolean;
   createdAt?: Date;
   updatedAt?: Date;

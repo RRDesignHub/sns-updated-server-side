@@ -41,11 +41,7 @@ const studentSchema = new mongoose.Schema<Student>(
       type: String,
       default: "https://i.ibb.co.com/V0jk4tCT/images.png",
     },
-    admissionFee: {
-      type: Number,
-      required: true,
-      min: [0, "Admission fee cannot be negative"],
-    },
+    addedBy: { type: String, default: "admin@gmail.com" },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true },

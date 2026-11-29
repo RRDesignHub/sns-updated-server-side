@@ -2,7 +2,8 @@ import { NextFunction, Request, Response } from "express";
 import createHttpError from "http-errors";
 import studentModel from "./studentModel";
 import { Student } from "./studentType";
-
+import StudentPaymentModel from "./../studentPayments/studentPaymentModel";
+import userModel from "./../user/userModel";
 // Helper: Generate unique Student ID (e.g., SN-2025-0001)
 const generateStudentID = async (session: string): Promise<string> => {
   const prefix = `SN-${session}-`;
@@ -66,6 +67,14 @@ const addStudent = async (req: Request, res: Response, next: NextFunction) => {
       }
     }
 
+    // get the user who do the task of adding/creating
+    // 1. Get the userId from the token (Your verifyToken usually puts it in .id or .sub)
+    const userId = (req as any).user?.id || (req as any).user?.sub;
+
+    // 2. Fetch the user from the DB to get the email
+    const user = await userModel.findById(userId);
+    const adminEmail = user?.email || "admin@school.com";
+
     // 4. Create Student with Collision-Safe ID Retry Loop
     let newStudent: Student | null = null;
     const MAX_RETRIES = 3;
@@ -79,6 +88,7 @@ const addStudent = async (req: Request, res: Response, next: NextFunction) => {
           studentID: generatedID,
           sectionName,
           birthRegNo,
+          addedBy: adminEmail,
         });
         break; // Success, break out of loop
       } catch (err: any) {
@@ -91,6 +101,29 @@ const addStudent = async (req: Request, res: Response, next: NextFunction) => {
           continue;
         }
         throw err; // Throw other errors to outer catch
+      }
+    }
+
+    // ✅ 3. Create Payment Record for Admission Fee
+    if (newStudent) {
+      try {
+        await StudentPaymentModel.create({
+          studentID: newStudent.studentID,
+          className: newStudent.className,
+          session: newStudent.session,
+          type: "Admission",
+          amount: Number(studentData.admissionFee),
+          description: [
+            `শ্রেণী: ${newStudent.className}, ভর্তি ফি-${newStudent.session}`,
+          ],
+          paidAt: new Date(),
+          paidBy: adminEmail,
+        });
+      } catch (paymentErr) {
+        console.error("Admission Payment Error:", paymentErr);
+        // Note: If payment fails, the student is still created.
+        // In a real production app, you might want to use MongoDB Transactions here.
+        // But for now, we just log it so the server doesn't crash.
       }
     }
 
@@ -222,18 +255,25 @@ const deleteStudent = async (
   next: NextFunction,
 ) => {
   try {
-    const { id } = req.params;
-
-    const deletedStudent = await studentModel.findByIdAndDelete(id);
-
+    const { sdudentID } = req.params;
+    const query = { studentID: sdudentID };
+    // 3. Find and Delete the Student
+    const deletedStudent = await studentModel.findOneAndDelete(query);
     if (!deletedStudent) {
       return next(createHttpError(404, "Student not found!"));
     }
 
+    // 4. Delete the single payment record associated with this studentID
+    const deletedPayment = await StudentPaymentModel.findOneAndDelete({
+      studentID: deletedStudent.studentID,
+    });
+
+    // 5. Success Response
     res.status(200).json({
       success: true,
-      message: "শিক্ষার্থীর তথ্য সফলভাবে মুছে ফেলা হয়েছে!",
+      message: "শিক্ষার্থী এবং তাদের পেমেন্ট রেকর্ড সফলভাবে মুছে ফেলা হয়েছে!",
       data: deletedStudent,
+      paymentDeleted: !!deletedPayment, // Boolean: true if payment was found and deleted
     });
   } catch (err) {
     return next(createHttpError(500, "Error while deleting student."));
