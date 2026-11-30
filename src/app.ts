@@ -16,7 +16,7 @@ app.use(
   cors({
     origin: [
       "https://sn-school-dashboard.netlify.app",
-      "http://localhost:5174",
+      "http://localhost:5173",
     ],
   }),
 );

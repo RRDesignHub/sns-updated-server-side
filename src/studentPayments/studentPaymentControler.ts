@@ -26,11 +26,10 @@ export const getAdmissionSlips = async (
 
     // Filter by Date (if provided)
     if (date) {
-      const startOfDay = new Date(date as string);
-      startOfDay.setHours(0, 0, 0, 0); // e.g., 2026-11-30T00:00:00.000Z
-
-      const endOfDay = new Date(date as string);
-      endOfDay.setHours(23, 59, 59, 999); // e.g., 2026-11-30T23:59:59.999Z
+      // Create a date object for the start of the day in local time (GMT+6 for BD)
+      // By appending T00:00:00+06:00, MongoDB knows exactly which 24-hour window to search
+      const startOfDay = new Date(`${date}T00:00:00.000+06:00`);
+      const endOfDay = new Date(`${date}T23:59:59.999+06:00`);
 
       paymentQuery.paidAt = {
         $gte: startOfDay,
