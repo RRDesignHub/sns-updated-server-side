@@ -24,7 +24,7 @@ const searchStudent = async (
     if (className && classRoll && academicYear) {
       query = { className, classRoll: classRoll, session: academicYear };
     } else if (studentId) {
-      query = { studentID: studentId};
+      query = { studentID: studentId };
     } else {
       const error = createHttpError(
         400,
@@ -33,9 +33,11 @@ const searchStudent = async (
       return next(error);
     }
 
-    const student = (await studentModel.findOne(query).select(
-      "_id studentID studentName classRoll className",
-    )) as IStudentSearchResponse;
+    const student = (await studentModel
+      .findOne(query)
+      .select(
+        "_id studentID studentName classRoll className",
+      )) as IStudentSearchResponse;
 
     if (!student) {
       const error = createHttpError(404, "শিক্ষার্থী পাওয়া যায়নি");
@@ -259,7 +261,11 @@ const createResult = async (
       }
 
       const subject = classSubject.subjectId as unknown as IPopulatedSubject;
-      const customConfig = classSubject.customConfig;
+      const customConfig = {
+        totalMarks: 0,
+        academicMarks: 0,
+        behavioralMarks: 0,
+      }; //classSubject.customConfig
 
       const totalSubjectMarks = customConfig?.totalMarks || subject.totalMarks;
       const academicMax = customConfig?.academicMarks || subject.academicMarks;

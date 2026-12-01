@@ -154,6 +154,7 @@ export interface IPopulatedSubject {
   academicMarks: number;
   behavioralMarks: number;
   status: string;
+  customConfig: any;
 }
 
 // Check existing result query
@@ -195,7 +196,11 @@ export interface IAggregateResult {
     examStartDate?: Date;
   }[];
   behavioral: {
-    attendance: { totalWorkdays: number; totalPresent: number; totalAbsent: number };
+    attendance: {
+      totalWorkdays: number;
+      totalPresent: number;
+      totalAbsent: number;
+    };
     meetings: { totalMeetings: number; totalAttended: number };
     fees: { totalFeeMonths: number; totalPaid: number };
     discipline: { totalObtained: number };
