@@ -2,7 +2,10 @@ import { NextFunction, Request, Response } from "express";
 import createHttpError from "http-errors";
 import { ClassSubject, SubjectMaster } from "./subjectModel";
 
-// Get all subjects without class specified (with optional filtering)
+// ============================================================================
+// 📚 ১. Subject Master Controllers (মূল তালিকা)
+// ============================================================================
+
 const getAllSubjects = async (
   req: Request,
   res: Response,
@@ -10,7 +13,6 @@ const getAllSubjects = async (
 ) => {
   try {
     const { status, search } = req.query;
-
     let filter: any = {};
     if (status) filter.status = status;
 
@@ -23,29 +25,24 @@ const getAllSubjects = async (
     }
 
     const subjects = await SubjectMaster.find(filter).sort({ name: 1 });
-
-    res.status(200).json({
-      success: true,
-      data: subjects,
-    });
+    res.status(200).json({ success: true, data: subjects });
   } catch (error: any) {
     return next(createHttpError(500, error.message));
   }
 };
 
-// Create a new subject without class specified
 const createSubject = async (req: Request, res: Response) => {
   try {
-    const { name, nameBn, code, totalMarks, academicMarks, behavioralMarks } =
-      req.body;
+    const { name, nameBn, code, totalMarks } = req.body;
 
-    // Check if subject code already exists
     const existingSubject = await SubjectMaster.findOne({ code });
     if (existingSubject) {
-      return res.status(400).json({
-        success: false,
-        message: "এই কোডের একটি বিষয় ইতিমধ্যে রয়েছে",
-      });
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: "এই কোডের একটি বিষয় ইতিমধ্যে রয়েছে",
+        });
     }
 
     const subject = new SubjectMaster({
@@ -53,93 +50,96 @@ const createSubject = async (req: Request, res: Response) => {
       nameBn,
       code: code.toUpperCase(),
       totalMarks,
-      academicMarks,
-      behavioralMarks,
     });
-
     await subject.save();
 
-    res.status(201).json({
-      success: true,
-      message: "বিষয়টি সফলভাবে তৈরি করা হয়েছে",
-      data: subject,
-    });
+    res
+      .status(201)
+      .json({
+        success: true,
+        message: "বিষয়টি সফলভাবে তৈরি করা হয়েছে",
+        data: subject,
+      });
   } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "সার্ভার সমস্যা হয়েছে",
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// Update subject  without class specified
 const updateSubject = async (req: Request, res: Response) => {
   try {
+    const { code } = req.body;
+
+    // কোড চেঞ্জ করলে ডুপ্লিকেট চেক করা
+    if (code) {
+      const existing = await SubjectMaster.findOne({
+        code,
+        _id: { $ne: req.params.id },
+      });
+      if (existing) {
+        return res
+          .status(400)
+          .json({
+            success: false,
+            message: "এই কোডটি অন্য একটি বিষয়ে ব্যবহৃত হচ্ছে",
+          });
+      }
+    }
+
     const subject = await SubjectMaster.findByIdAndUpdate(
       req.params.id,
       req.body,
       { new: true, runValidators: true },
     );
+    if (!subject)
+      return res
+        .status(404)
+        .json({ success: false, message: "বিষয়টি পাওয়া যায়নি" });
 
-    if (!subject) {
-      return res.status(404).json({
-        success: false,
-        message: "বিষয়টি পাওয়া যায়নি",
+    res
+      .status(200)
+      .json({
+        success: true,
+        message: "বিষয়টি হালনাগাদ করা হয়েছে",
+        data: subject,
       });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "বিষয়টি হালনাগাদ করা হয়েছে",
-      data: subject,
-    });
   } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// Delete subject without class specified
 const deleteSubject = async (req: Request, res: Response) => {
   try {
-    // Check if subject is used in any class
+    // কোনো ক্লাসে বিষয়টি ব্যবহৃত হচ্ছে কি না চেক করা
     const isUsed = await ClassSubject.findOne({
       "subjects.subjectId": req.params.id,
     });
-
     if (isUsed) {
-      return res.status(400).json({
-        success: false,
-        message: "এই বিষয়টি একটি শ্রেণিতে ব্যবহৃত হচ্ছে, তাই মুছা যাচ্ছে না",
-      });
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: "এই বিষয়টি একটি শ্রেণিতে ব্যবহৃত হচ্ছে, তাই মুছা যাচ্ছে না",
+        });
     }
 
     const subject = await SubjectMaster.findByIdAndDelete(req.params.id);
+    if (!subject)
+      return res
+        .status(404)
+        .json({ success: false, message: "বিষয়টি পাওয়া যায়নি" });
 
-    if (!subject) {
-      return res.status(404).json({
-        success: false,
-        message: "বিষয়টি পাওয়া যায়নি",
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "বিষয়টি মুছে ফেলা হয়েছে",
-    });
+    res
+      .status(200)
+      .json({ success: true, message: "বিষয়টি মুছে ফেলা হয়েছে" });
   } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// ==================== CLASS SUBJECT ASSIGNMENT APIs ====================
+// ============================================================================
+// 🏫 ২. Class Subject Controllers (শ্রেণিভিত্তিক কনফিগারেশন)
+// ============================================================================
 
-// Get all class subject configurations
 const getAllClassSubjects = async (
   req: Request,
   res: Response,
@@ -149,72 +149,77 @@ const getAllClassSubjects = async (
     const classConfigs = await ClassSubject.find()
       .populate("subjects.subjectId")
       .sort({ className: 1 });
-
-    // If no configurations found, return empty array with message
-    if (!classConfigs || classConfigs.length === 0) {
-      return res.status(200).json({
-        success: true,
-        message: "কোন ক্লাসের জন্য বিষয় নির্ধারণ করা হয়নি",
-        data: [],
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: `${classConfigs.length} টি ক্লাসের বিষয় নির্ধারণ পাওয়া গেছে`,
-      data: classConfigs,
-    });
+    res.status(200).json({ success: true, data: classConfigs });
   } catch (error: any) {
-    console.error("Error fetching class subjects:", error);
     return next(createHttpError(500, "ক্লাসের বিষয় তথ্য আনতে সমস্যা হয়েছে"));
   }
 };
 
-// Assign subjects to a class (Create or Update)
 const assignSubjectsToClass = async (req: Request, res: Response) => {
   try {
     const { classId, className, section, academicYear, subjects, group } =
       req.body;
 
-    // Validate required fields
     if (!classId || !className || !section || !academicYear || !subjects) {
-      return res.status(400).json({
-        success: false,
-        message: "সকল প্রয়োজনীয় তথ্য দিন",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "সকল প্রয়োজনীয় তথ্য দিন" });
     }
 
-    // Validate all subject IDs exist
-    for (const subjectItem of subjects) {
-      const subjectExists = await SubjectMaster.findById(subjectItem.subjectId);
-      if (!subjectExists) {
+    // ✅ ভ্যালিডেশন: প্রতিটি সাবজেক্টের নম্বর যোগফল মোট নম্বরের সমান কি না?
+    for (const item of subjects) {
+      const masterSub = await SubjectMaster.findById(item.subjectId);
+      if (!masterSub) {
+        return res
+          .status(400)
+          .json({
+            success: false,
+            message: `বিষয়টি পাওয়া যায়নি: ${item.subjectId}`,
+          });
+      }
+
+      const dist = item.markDistribution;
+      if (!dist) {
+        return res
+          .status(400)
+          .json({
+            success: false,
+            message: `${masterSub.nameBn} এর জন্য নম্বর বিভাজন দেওয়া হয়নি`,
+          });
+      }
+
+      const sum =
+        (dist.written || 0) +
+        (dist.mcq || 0) +
+        (dist.practical || 0) +
+        (dist.behavioral || 0);
+      if (sum !== masterSub.totalMarks) {
         return res.status(400).json({
           success: false,
-          message: `বিষয়টি পাওয়া যায়নি: ${subjectItem.subjectId}`,
+          message: `${masterSub.nameBn} এর নম্বরের যোগফল (${sum}) এবং মোট নম্বর (${masterSub.totalMarks}) মিলছে না!`,
         });
       }
     }
 
-    // Check if configuration already exists
-    let classConfig = await ClassSubject.findOne({ classId, academicYear });
+    const filter = { classId, academicYear, group: group || null };
+    let classConfig = await ClassSubject.findOne(filter);
 
     if (classConfig) {
-      // Update existing configuration
+      // আপডেট
       classConfig.className = className;
       classConfig.section = section;
-      if (group) classConfig.group = group;
       classConfig.subjects = subjects;
       classConfig.updatedAt = new Date();
-
       await classConfig.save();
-
-      res.status(200).json({
-        success: true,
-        message: "ক্লাসের বিষয় হালনাগাদ করা হয়েছে",
-        data: classConfig,
-      });
+      res
+        .status(200)
+        .json({
+          success: true,
+          message: "ক্লাসের বিষয় হালনাগাদ করা হয়েছে",
+          data: classConfig,
+        });
     } else {
-      // Create new configuration
+      // নতুন তৈরি
       classConfig = new ClassSubject({
         classId,
         className,
@@ -223,24 +228,43 @@ const assignSubjectsToClass = async (req: Request, res: Response) => {
         group: group || null,
         subjects,
       });
-
       await classConfig.save();
-
-      res.status(201).json({
-        success: true,
-        message: "ক্লাসের বিষয় নির্ধারণ করা হয়েছে",
-        data: classConfig,
-      });
+      res
+        .status(201)
+        .json({
+          success: true,
+          message: "ক্লাসের বিষয় নির্ধারণ করা হয়েছে",
+          data: classConfig,
+        });
     }
   } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// Get class subjects for result entry
+const deleteClassSubjects = async (req: Request, res: Response) => {
+  try {
+    const classConfig = await ClassSubject.findByIdAndDelete(req.params.id);
+    if (!classConfig)
+      return res
+        .status(404)
+        .json({ success: false, message: "কনফিগারেশনটি পাওয়া যায়নি" });
+
+    res
+      .status(200)
+      .json({
+        success: true,
+        message: "ক্লাসের বিষয় কনফিগারেশন মুছে ফেলা হয়েছে",
+      });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ============================================================================
+// 🎯 ৩. রেজাল্ট এবং পাবলিক ভিউ কন্ট্রোলার
+// ============================================================================
+
 export const getClassSubjectsForResult = async (
   req: Request,
   res: Response,
@@ -248,87 +272,73 @@ export const getClassSubjectsForResult = async (
 ) => {
   try {
     const { classId, academicYear } = req.params;
+    const { group } = req.query;
 
-    // Find class configuration
-    const classConfig = await ClassSubject.findOne({
-      classId,
-      academicYear,
-    }).populate("subjects.subjectId");
+    const filter = { classId, academicYear, group: group || null };
+    const classConfig =
+      await ClassSubject.findOne(filter).populate("subjects.subjectId");
 
     if (!classConfig) {
-      const error = createHttpError(
-        404,
-        "এই ক্লাসের জন্য কোন বিষয় নির্ধারণ করা হয়নি",
+      return next(
+        createHttpError(404, "এই ক্লাসের জন্য কোন বিষয় নির্ধারণ করা হয়নি"),
       );
-      return next(error);
     }
 
-    // Format subjects with effective marks
     const subjects = classConfig.subjects
       .filter((item: any) => item.isActive)
       .map((item: any) => {
         const subject = item.subjectId;
-        const customConfig = item.customConfig;
-
-        // Use custom config if available, otherwise use default from subject master
-        const effectiveTotalMarks =
-          customConfig?.totalMarks || subject.totalMarks;
-        const effectiveAcademicMarks =
-          customConfig?.academicMarks || subject.academicMarks;
-        const effectiveBehavioralMarks =
-          customConfig?.behavioralMarks || subject.behavioralMarks;
-
         return {
           _id: subject._id,
           name: subject.name,
           nameBn: subject.nameBn,
           code: subject.code,
-          // Default marks (from subject master)
-          defaultTotalMarks: subject.totalMarks,
-          defaultAcademicMarks: subject.academicMarks,
-          defaultBehavioralMarks: subject.behavioralMarks,
-          // Effective marks (after custom config)
-          totalMarks: effectiveTotalMarks,
-          academicMarks: effectiveAcademicMarks,
-          behavioralMarks: effectiveBehavioralMarks,
-          order: item.order,
-          isActive: item.isActive,
-          hasCustomConfig: !!customConfig,
+          totalMarks: subject.totalMarks,
+          // ✅ সরাসরি ক্লাস কনফিগ থেকে ডিস্ট্রিবিউশন যাচ্ছে
+          markDistribution: item.markDistribution,
         };
       });
 
-    res.status(200).json({
-      success: true,
-      data: subjects,
-    });
+    res.status(200).json({ success: true, data: subjects });
   } catch (error: any) {
     return next(createHttpError(500, error.message));
   }
 };
 
-// Delete class subject configuration
-const deleteClassSubjects = async (req: Request, res: Response) => {
+export const getPublicClassSubjects = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
-    const { id } = req.params;
+    const { classId, academicYear } = req.params;
+    const { group } = req.query;
 
-    const classConfig = await ClassSubject.findByIdAndDelete(id);
+    const filter = { classId, academicYear, group: group || null };
+    const classConfig =
+      await ClassSubject.findOne(filter).populate("subjects.subjectId");
 
     if (!classConfig) {
-      return res.status(404).json({
-        success: false,
-        message: "কনফিগারেশনটি পাওয়া যায়নি",
-      });
+      return res
+        .status(200)
+        .json({ success: true, message: "কোন তথ্য পাওয়া যায়নি", data: [] });
     }
 
-    res.status(200).json({
-      success: true,
-      message: "ক্লাসের বিষয় কনফিগারেশন মুছে ফেলা হয়েছে",
-    });
+    const publicSubjects = classConfig.subjects
+      .filter((item: any) => item.isActive)
+      .map((item: any) => {
+        const subject = item.subjectId;
+        return {
+          name: subject.name,
+          nameBn: subject.nameBn,
+          totalMarks: subject.totalMarks,
+          marksBreakdown: item.markDistribution,
+        };
+      });
+
+    res.status(200).json({ success: true, data: publicSubjects });
   } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    return next(createHttpError(500, "বিষয়ের তথ্য আনতে সমস্যা হয়েছে"));
   }
 };
 
