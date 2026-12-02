@@ -3,7 +3,6 @@ import { IResult } from "./resultTypes";
 
 const resultSchema = new Schema<IResult>(
   {
-    // References
     studentId: {
       type: Schema.Types.ObjectId,
       ref: "Student",
@@ -16,17 +15,9 @@ const resultSchema = new Schema<IResult>(
       required: true,
       index: true,
     },
+    academicYear: { type: String, required: true },
+    className: { type: String, required: true },
 
-    academicYear: {
-      type: String,
-      required: true,
-    },
-    className: {
-      type: String,
-      required: true,
-    },
-
-    // Snapshots (frozen at creation time)
     studentSnapshot: {
       studentId: { type: String, required: true },
       studentName: { type: String, required: true },
@@ -37,35 +28,23 @@ const resultSchema = new Schema<IResult>(
     examSnapshot: {
       examId: { type: Schema.Types.ObjectId, ref: "Exam", required: true },
       name: { type: String, required: true },
-      examType: { type: String, enum: ["semester", "yearly"], required: true },
+      examType: {
+        type: String,
+        enum: ["semester", "yearly", "test", "pre-test", "model-test"],
+        required: true,
+      },
     },
 
-    // ✅ Global Behavioral Data (20 marks total)
+    // ✅ ৬ষ্ঠ-১০ম এর জন্য ডাটা না পাঠালেও সমস্যা নেই
     behavioralData: {
-      attendance: {
-        present: { type: Number, required: true, min: 0 },
-        total: { type: Number, required: true, min: 0 },
-        marks: { type: Number, required: true, min: 0, max: 5 },
-      },
-      meetings: {
-        attended: { type: Number, required: true, min: 0 },
-        total: { type: Number, required: true, min: 0 },
-        marks: { type: Number, required: true, min: 0, max: 5 },
-      },
-      fees: {
-        paid: { type: Number, required: true, min: 0 },
-        total: { type: Number, required: true, min: 0 },
-        marks: { type: Number, required: true, min: 0, max: 5 },
-      },
-      discipline: {
-        obtained: { type: Number, required: true, min: 0, max: 5 },
-        total: { type: Number, required: true, default: 5 },
-        marks: { type: Number, required: true, min: 0, max: 5 },
-      },
-      totalBehavioralMarks: { type: Number, required: true, min: 0, max: 20 },
+      attendance: { present: Number, total: Number, marks: Number },
+      meetings: { attended: Number, total: Number, marks: Number },
+      fees: { paid: Number, total: Number, marks: Number },
+      discipline: { obtained: Number, total: Number, marks: Number },
+      totalBehavioralMarks: Number,
     },
 
-    // ✅ Subject Results (ONLY academic marks per subject)
+    // ✅ নতুন ডাইনামিক সাবজেক্ট রেজাল্ট স্ট্রাকচার
     subjectResults: [
       {
         subjectId: {
@@ -77,21 +56,28 @@ const resultSchema = new Schema<IResult>(
         nameBn: { type: String, required: true },
         code: { type: String, required: true },
         totalMarks: { type: Number, required: true },
-        academicMarks: { type: Number, required: true },
+
+        writtenMarks: { type: Number, required: true },
+        obtainedWritten: { type: Number, required: true, min: 0 },
+
+        mcqMarks: { type: Number, default: 0 },
+        obtainedMcq: { type: Number, default: 0, min: 0 },
+
+        practicalMarks: { type: Number, default: 0 },
+        obtainedPractical: { type: Number, default: 0, min: 0 },
+
+        behavioralMarks: { type: Number, default: 0 },
+        obtainedBehavioral: { type: Number, default: 0 },
+
         obtainedAcademic: { type: Number, required: true, min: 0 },
         obtainedTotal: { type: Number, required: true, min: 0 },
+
         grade: { type: String, required: true },
         gpa: { type: Number, required: true, min: 0, max: 5 },
         isPassed: { type: Boolean, required: true },
-        customConfig: {
-          originalTotalMarks: Number,
-          originalAcademicMarks: Number,
-          originalBehavioralMarks: Number,
-        },
       },
     ],
 
-    // Summary
     summary: {
       totalSubjects: { type: Number, required: true },
       passedSubjects: { type: Number, required: true },
@@ -104,22 +90,15 @@ const resultSchema = new Schema<IResult>(
       isPassed: { type: Boolean, required: true },
     },
 
-    // Metadata
-    status: {
-      type: String,
-      enum: ["draft", "published"],
-      default: "draft",
-    },
+    status: { type: String, enum: ["draft", "published"], default: "draft" },
     publishedAt: { type: Date },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
-  {
-    timestamps: true,
-  },
+  { timestamps: true },
 );
 
-// Compound unique index to prevent duplicate results
 resultSchema.index({ studentId: 1, examId: 1 }, { unique: true });
-resultSchema.index({ classId: 1, academicYear: 1 });
+resultSchema.index({ className: 1, academicYear: 1 });
 resultSchema.index({ examId: 1, className: 1 });
+
 export const Result = mongoose.model<IResult>("Result", resultSchema);

@@ -63,7 +63,7 @@ const ClassSubjectSchema = new Schema<IClassSubject>(
       },
     ],
 
-    group: { type: String, default: null }, // গ্রুপ না থাকলে null
+    group: { type: String, default: undefined }, // গ্রুপ না থাকলে null
   },
   { timestamps: true },
 );

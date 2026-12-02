@@ -1,8 +1,5 @@
 import { Document, Types } from "mongoose";
 
-// ==================== RESULT TYPES ====================
-
-// Student snapshot (minimal info frozen at result time)
 export interface IStudentSnapshot {
   studentId: string;
   studentName: string;
@@ -10,60 +7,47 @@ export interface IStudentSnapshot {
   className: string;
 }
 
-// Exam snapshot (minimal info frozen at result time)
 export interface IExamSnapshot {
   examId: Types.ObjectId;
   name: string;
-  examType: "semester" | "yearly";
+  examType: "semester" | "yearly" | "test" | "pre-test" | "model-test";
 }
 
-// ========== BEHAVIORAL DATA (Global - 20 marks total) ==========
-
 export interface IBehavioralData {
-  attendance: {
-    present: number;
-    total: number;
-    marks: number;
-  };
-  meetings: {
-    attended: number;
-    total: number;
-    marks: number;
-  };
-  fees: {
-    paid: number;
-    total: number;
-    marks: number;
-  };
-  discipline: {
-    obtained: number;
-    total: number;
-    marks: number;
-  };
+  attendance: { present: number; total: number; marks: number };
+  meetings: { attended: number; total: number; marks: number };
+  fees: { paid: number; total: number; marks: number };
+  discipline: { obtained: number; total: number; marks: number };
   totalBehavioralMarks: number;
 }
 
-// ========== SUBJECT RESULT (Academic only, behavioral is global) ==========
+// ✅ UPDATED: Added breakdown for Written, MCQ, Practical
 export interface ISubjectResult {
   subjectId: Types.ObjectId;
   name: string;
   nameBn: string;
   code: string;
-  totalMarks: number;
-  academicMarks: number;
-  obtainedAcademic: number;
-  obtainedTotal: number;
+  totalMarks: number; // মোট নম্বর (যেমন ১০০ বা ৫০)
+
+  writtenMarks: number; // লিখিত নম্বর
+  obtainedWritten: number; // লিখিত-এ প্রাপ্ত নম্বর
+
+  mcqMarks?: number; // MCQ নম্বর (ঐচ্ছিক)
+  obtainedMcq?: number; // MCQ-তে প্রাপ্ত নম্বর (ঐচ্ছিক)
+
+  practicalMarks?: number; // ব্যবহারিক的最高 নম্বর (ঐচ্ছিক)
+  obtainedPractical?: number; // ব্যবহারিকে প্রাপ্ত নম্বর (ঐচ্ছিক)
+
+  behavioralMarks?: number; // আচরণগত的最高 নম্বর (প্রাইমারির জন্য ২০)
+  obtainedBehavioral?: number; // আচরণগত-এ প্রাপ্ত নম্বর
+
+  obtainedAcademic: number; // Written + MCQ + Practical এর যোগফল
+  obtainedTotal: number; // obtainedAcademic + obtainedBehavioral
   grade: string;
   gpa: number;
   isPassed: boolean;
-  customConfig?: {
-    originalTotalMarks: number;
-    originalAcademicMarks: number;
-    originalBehavioralMarks: number;
-  };
 }
 
-// Summary of all subjects
 export interface ISummary {
   totalSubjects: number;
   passedSubjects: number;
@@ -76,7 +60,6 @@ export interface ISummary {
   isPassed: boolean;
 }
 
-// ========== MAIN RESULT INTERFACE ==========
 export interface IResult extends Document {
   studentId: Types.ObjectId;
   examId: Types.ObjectId;
@@ -84,7 +67,7 @@ export interface IResult extends Document {
   className: string;
   studentSnapshot: IStudentSnapshot;
   examSnapshot: IExamSnapshot;
-  behavioralData: IBehavioralData;
+  behavioralData?: IBehavioralData; // ✅ ৬ষ্ঠ-১০ম এর জন্য Optional
   subjectResults: ISubjectResult[];
   summary: ISummary;
   status: "draft" | "published";
@@ -94,128 +77,21 @@ export interface IResult extends Document {
   updatedAt: Date;
 }
 
-// ========== CREATE RESULT REQUEST BODY (Client to Server) ==========
-export interface ICreateResultRequest {
-  studentId: string;
-  examId: string;
-  className: string;
-  academicYear: string;
-  attendance: {
-    present: number;
-    total: number;
-  };
-  meetings: {
-    attended: number;
-    total: number;
-  };
-  fees: {
-    paid: number;
-    total: number;
-  };
-  discipline: {
-    obtained: number;
-    total: number;
-  };
-  subjects: {
-    subjectId: string;
-    obtainedAcademic: number;
-  }[];
-}
+// ==================== SEARCH STUDENT TYPES ====================
 
-// ==================== REQUEST/RESPONSE TYPES ====================
-
-// Search student query params
 export interface IStudentSearchQuery {
   className?: string;
-  classRoll?: number;
+  classRoll?: number | string;
   academicYear?: string;
   studentId?: string;
 }
 
-// Search student response
 export interface IStudentSearchResponse {
   _id: string;
   studentID: string;
   studentName: string;
-  classRoll: number;
+  classRoll: number | string;
   className: string;
-  classId?: string;
-  section?: string;
-  group?: string;
-}
-
-// For populated subject from ClassSubject
-export interface IPopulatedSubject {
-  _id: Types.ObjectId;
-  name: string;
-  nameBn: string;
-  code: string;
-  totalMarks: number;
-  academicMarks: number;
-  behavioralMarks: number;
-  status: string;
-  customConfig: any;
-}
-
-// Check existing result query
-export interface ICheckResultQuery {
-  studentId: string;
-  examId: string;
-}
-
-// For aggregate response (optional but useful for client typing)
-export interface IAggregateSubjectResult {
-  subjectId: Types.ObjectId;
-  name: string;
-  nameBn: string;
-  code: string;
-  totalMarks: number;
-  semesterMarks: (number | null)[];
-  presentCount: number;
-  averageMarks: number;
-  percentage: number;
-  grade: string;
-  gpa: number;
-  isPassed: boolean;
-}
-
-export interface IAggregateResult {
-  studentId: string;
-  studentSnapshot: {
-    studentId: string;
-    studentName: string;
-    classRoll: string;
-    className: string;
-  };
-  semesterCount: number;
-  semesters: {
-    semesterNumber: number;
-    resultId: Types.ObjectId;
-    examId: Types.ObjectId;
-    examName: string;
-    examStartDate?: Date;
-  }[];
-  behavioral: {
-    attendance: {
-      totalWorkdays: number;
-      totalPresent: number;
-      totalAbsent: number;
-    };
-    meetings: { totalMeetings: number; totalAttended: number };
-    fees: { totalFeeMonths: number; totalPaid: number };
-    discipline: { totalObtained: number };
-  };
-  subjectResults: IAggregateSubjectResult[];
-  summary: {
-    totalSubjects: number;
-    passedSubjects: number;
-    failedSubjects: number;
-    totalObtained: number;
-    totalMax: number;
-    overallPercentage: number;
-    averageGPA: number;
-    finalGrade: string;
-    isPassed: boolean;
-  };
-  position: number;
+  section?: string; // ✅ ৬ষ্ঠ-১০ম এর জন্য জরুরি
+  group?: string; // ✅ ৯ম-১০ম এর জন্য জরুরি
 }

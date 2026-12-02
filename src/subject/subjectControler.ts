@@ -68,7 +68,8 @@ const updateSubject = async (req: Request, res: Response) => {
     // কোড চেঞ্জ করলে ডুপ্লিকেট চেক করা
     if (code) {
       const existing = await SubjectMaster.findOne({ code: code });
-      if (existing) {
+      // If a subject with this code exists, AND it's not the one we are updating
+      if (existing && existing._id.toString() !== req.params.id) {
         return res.status(400).json({
           success: false,
           message: "এই কোডটি অন্য একটি বিষয়ে ব্যবহৃত হচ্ছে",
@@ -135,7 +136,9 @@ const getAllClassSubjects = async (
   try {
     const classConfigs = await ClassSubject.find()
       .populate("subjects.subjectId")
-      .sort({ className: 1 });
+      .sort({ className: 1 })
+      .lean();
+
     res.status(200).json({ success: true, data: classConfigs });
   } catch (error: any) {
     return next(createHttpError(500, "ক্লাসের বিষয় তথ্য আনতে সমস্যা হয়েছে"));
@@ -151,6 +154,14 @@ const assignSubjectsToClass = async (req: Request, res: Response) => {
       return res
         .status(400)
         .json({ success: false, message: "সকল প্রয়োজনীয় তথ্য দিন" });
+    }
+
+    // ✅ ৯ম-১০ম এর জন্য গ্রুপ বাধ্যতামূলক
+    if (["9", "10"].includes(classId) && !group) {
+      return res.status(400).json({
+        success: false,
+        message: "৯ম ও ১০ম শ্রেণির জন্য গ্রুপ নির্বাচন করা আবশ্যক",
+      });
     }
 
     // ✅ ভ্যালিডেশন: প্রতিটি সাবজেক্টের নম্বর যোগফল মোট নম্বরের সমান কি না?
