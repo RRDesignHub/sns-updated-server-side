@@ -11,12 +11,12 @@ const examSchema = new Schema<IExam>(
 
     examType: {
       type: String,
-      enum: ["semester", "yearly"],
+      enum: ["semester", "yearly", "test", "pre-test", "model-test"],
       required: true,
     },
     section: {
       type: String,
-      enum: ["primary", "secondary"],
+      enum: ["primary", "higher"],
       required: true,
     },
 

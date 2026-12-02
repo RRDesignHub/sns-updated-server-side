@@ -2,8 +2,8 @@ import { Document, Types } from "mongoose";
 
 export interface IExam extends Document {
   name: string;
-  examType: "semester" | "yearly";
-  section: "primary" | "secondary";
+  examType: "semester" | "yearly" | "test" | "pre-test" | "model-test";
+  section: "primary" | "higher";
   academicYear: string;
   startDate: Date;
   endDate: Date;

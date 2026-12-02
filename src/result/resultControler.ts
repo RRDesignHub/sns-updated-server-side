@@ -48,6 +48,7 @@ const searchStudent = async (
         studentName: student.studentName,
         classRoll: student.classRoll,
         className: student.className,
+        classId: student.className,
         section: student.section,
         group: student.group,
       },
@@ -84,12 +85,264 @@ const createResult = async (
   next: NextFunction,
 ) => {
   try {
-    const userId = req.user?.id || (req.user as any)?.sub;
+    const {
+      studentId,
+      examId,
+      classId,
+      academicYear,
+      group,
+      attendance,
+      meetings,
+      fees,
+      discipline,
+      subjects,
+    } = req.body;
+
+    // ✅ Vercel Type Fix
+    const userId = (req.user as any)?.id || (req.user as any)?.sub;
+
+    // ১. বেসিক ভ্যালিডেশন
+    if (
+      !studentId ||
+      !examId ||
+      !classId ||
+      !academicYear ||
+      !subjects?.length
+    ) {
+      return next(createHttpError(400, "প্রয়োজনীয় তথ্য অনুপস্থিত"));
+    }
+
+    // ২. স্টুডেন্ট ও পরীক্ষা খোঁজা
+    const student = await studentModel.findById(studentId);
+    if (!student) return next(createHttpError(404, "শিক্ষার্থী পাওয়া যায়নি"));
+
+    const exam = await Exam.findById(examId);
+    if (!exam) return next(createHttpError(404, "পরীক্ষা পাওয়া যায়নি"));
+
+    // ৩. ক্লাস কনফিগারেশন
+    const classConfig = await ClassSubject.findOne({
+      classId,
+      academicYear,
+      group: group || null,
+    }).populate("subjects.subjectId");
+
+    if (!classConfig) {
+      return next(
+        createHttpError(404, "এই ক্লাসের জন্য বিষয় নির্ধারণ করা হয়নি"),
+      );
+    }
+
+    // ৪. ডুপ্লিকেট চেক
+    const existingResult = await Result.findOne({
+      studentId,
+      examId,
+      academicYear,
+    });
+    if (existingResult) {
+      return next(
+        createHttpError(
+          409,
+          "এই শিক্ষার্থীর জন্য এই পরীক্ষার ফলাফল ইতিমধ্যে বিদ্যমান",
+        ),
+      );
+    }
+
+    // ✅ ৫. আচরণগত নম্বর (শুধু প্রাইমারির জন্য)
+    let totalBehavioralMarks = 0;
+    let behavioralData: any = undefined;
+
+    if (attendance && meetings && fees && discipline) {
+      const attendanceMark =
+        attendance.total > 0
+          ? Math.round((attendance.present / attendance.total) * 5)
+          : 0;
+      const meetingMark =
+        meetings.total > 0
+          ? Math.round((meetings.attended / meetings.total) * 5)
+          : 0;
+      const feeMark =
+        fees.total > 0 ? Math.round((fees.paid / fees.total) * 5) : 0;
+      const disciplineMark = Math.round(discipline.obtained);
+
+      totalBehavioralMarks =
+        attendanceMark + meetingMark + feeMark + disciplineMark;
+
+      behavioralData = {
+        attendance: {
+          present: attendance.present,
+          total: attendance.total,
+          marks: attendanceMark,
+        },
+        meetings: {
+          attended: meetings.attended,
+          total: meetings.total,
+          marks: meetingMark,
+        },
+        fees: { paid: fees.paid, total: fees.total, marks: feeMark },
+        discipline: {
+          obtained: discipline.obtained,
+          total: 5,
+          marks: disciplineMark,
+        },
+        totalBehavioralMarks,
+      };
+    }
+
+    // ৬. সাবজেক্ট ভিত্তিক রেজাল্ট ক্যালকুলেশন
+    const subjectResults: any[] = []; // ✅ any[] যোগ করা হলো
+    let totalObtained = 0;
+    let totalMax = 0;
+    let passedCount = 0;
+    let failedCount = 0;
+    let totalGPA = 0;
+
+    for (const subjectData of subjects) {
+      const classSubject = classConfig.subjects.find(
+        (s: any) => s.subjectId._id.toString() === subjectData.subjectId,
+      );
+      if (!classSubject) {
+        return next(
+          createHttpError(
+            404,
+            `বিষয়টি পাওয়া যায়নি: ${subjectData.subjectId}`,
+          ),
+        );
+      }
+
+      const subject = classSubject.subjectId as any;
+      const dist = {
+        written: classSubject.markDistribution?.written || 0,
+        mcq: classSubject.markDistribution?.mcq || 0,
+        practical: classSubject.markDistribution?.practical || 0,
+        behavioral: classSubject.markDistribution?.behavioral || 0,
+      };
+
+      // নম্বর ভ্যালিডেশন
+      const obtainedWritten = subjectData.obtainedWritten || 0;
+      const obtainedMcq = subjectData.obtainedMcq || 0;
+      const obtainedPractical = subjectData.obtainedPractical || 0;
+
+      if (obtainedWritten < 0 || obtainedWritten > dist.written) {
+        return next(
+          createHttpError(400, `${subject.nameBn} এর লিখিত নম্বর সঠিক নয়`),
+        );
+      }
+      if (dist.mcq > 0 && (obtainedMcq < 0 || obtainedMcq > dist.mcq)) {
+        return next(
+          createHttpError(400, `${subject.nameBn} এর MCQ নম্বর সঠিক নয়`),
+        );
+      }
+      if (
+        dist.practical > 0 &&
+        (obtainedPractical < 0 || obtainedPractical > dist.practical)
+      ) {
+        return next(
+          createHttpError(400, `${subject.nameBn} এর ব্যবহারিক নম্বর সঠিক নয়`),
+        );
+      }
+
+      // একাডেমিক টোটাল
+      const obtainedAcademic =
+        obtainedWritten + obtainedMcq + obtainedPractical;
+
+      // ✅ আচরণগত নম্বর
+      const obtainedBehavioral = dist.behavioral > 0 ? totalBehavioralMarks : 0;
+      const obtainedTotal = obtainedAcademic + obtainedBehavioral;
+
+      const percentage = Math.round((obtainedTotal / subject.totalMarks) * 100);
+      const isPassed = isSubjectPassed(subject.totalMarks, obtainedTotal);
+      const { grade, gpa } = isPassed
+        ? calculateGradeAndGPA(percentage)
+        : { grade: "F", gpa: 0.0 };
+
+      totalObtained += obtainedTotal;
+      totalMax += subject.totalMarks;
+      totalGPA += gpa;
+      if (isPassed) passedCount++;
+      else failedCount++;
+
+      subjectResults.push({
+        subjectId: subject._id,
+        name: subject.name,
+        nameBn: subject.nameBn,
+        code: subject.code,
+        totalMarks: subject.totalMarks,
+
+        writtenMarks: dist.written || 0,
+        obtainedWritten,
+        mcqMarks: dist.mcq || 0,
+        obtainedMcq,
+        practicalMarks: dist.practical || 0,
+        obtainedPractical,
+        behavioralMarks: dist.behavioral || 0,
+        obtainedBehavioral,
+
+        obtainedAcademic,
+        obtainedTotal,
+        grade,
+        gpa,
+        isPassed,
+      });
+    }
+
+    // ৭. সামারি ক্যালকুলেশন
+    const hasAnyFailed = failedCount > 0;
+    const averageGPA = hasAnyFailed
+      ? 0.0
+      : Number((totalGPA / subjectResults.length).toFixed(2));
+    const overallPercentage =
+      totalMax > 0 ? Math.round((totalObtained / totalMax) * 100) : 0;
+
+    let finalGradeLetter = "F";
+    if (!hasAnyFailed) {
+      if (averageGPA >= 5.0) finalGradeLetter = "A+";
+      else if (averageGPA >= 4.0) finalGradeLetter = "A";
+      else if (averageGPA >= 3.5) finalGradeLetter = "A-";
+      else if (averageGPA >= 3.0) finalGradeLetter = "B";
+      else if (averageGPA >= 2.0) finalGradeLetter = "C";
+      else if (averageGPA >= 1.0) finalGradeLetter = "D";
+    }
+
+    const summary = {
+      totalSubjects: subjectResults.length,
+      passedSubjects: passedCount,
+      failedSubjects: failedCount,
+      totalObtainedMarks: totalObtained,
+      totalMaxMarks: totalMax,
+      overallPercentage,
+      averageGPA,
+      finalGrade: finalGradeLetter,
+      isPassed: !hasAnyFailed,
+    };
+
+    // ৮. ডাটাবেসে সেভ
+    const newResult = await Result.create({
+      studentId,
+      examId,
+      academicYear,
+      className: student.className,
+      studentSnapshot: {
+        studentId: student.studentID,
+        studentName: student.studentName,
+        classRoll: student.classRoll,
+        className: student.className,
+      },
+      examSnapshot: {
+        examId: exam._id,
+        name: exam.name,
+        examType: exam.examType,
+      },
+      behavioralData, // প্রাইমারি হলে থাকবে, হাই স্কুল হলে undefined
+      subjectResults,
+      summary,
+      status: "draft",
+      createdBy: userId,
+    });
 
     res.status(201).json({
       success: true,
       message: "ফলাফল সফলভাবে সংরক্ষণ করা হয়েছে",
-      data: userId,
+      data: newResult,
     });
   } catch (error: any) {
     if (error.code === 11000) {
