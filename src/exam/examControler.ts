@@ -160,17 +160,17 @@ export const getExamsByClass = async (
       "Class 3",
       "Class 4",
       "Class 5",
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
+      6,
+      7,
+      8,
+      9,
+      10,
     ];
 
     if (primaryClasses.includes(className as string)) {
       query.section = "primary";
     } else {
-      query.section = "secondary";
+      query.section = "higher";
     }
 
     if (academicYear) {
