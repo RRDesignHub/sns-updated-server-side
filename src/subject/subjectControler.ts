@@ -37,12 +37,10 @@ const createSubject = async (req: Request, res: Response) => {
 
     const existingSubject = await SubjectMaster.findOne({ code });
     if (existingSubject) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "এই কোডের একটি বিষয় ইতিমধ্যে রয়েছে",
-        });
+      return res.status(400).json({
+        success: false,
+        message: "এই কোডের একটি বিষয় ইতিমধ্যে রয়েছে",
+      });
     }
 
     const subject = new SubjectMaster({
@@ -53,13 +51,11 @@ const createSubject = async (req: Request, res: Response) => {
     });
     await subject.save();
 
-    res
-      .status(201)
-      .json({
-        success: true,
-        message: "বিষয়টি সফলভাবে তৈরি করা হয়েছে",
-        data: subject,
-      });
+    res.status(201).json({
+      success: true,
+      message: "বিষয়টি সফলভাবে তৈরি করা হয়েছে",
+      data: subject,
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -71,17 +67,12 @@ const updateSubject = async (req: Request, res: Response) => {
 
     // কোড চেঞ্জ করলে ডুপ্লিকেট চেক করা
     if (code) {
-      const existing = await SubjectMaster.findOne({
-        code,
-        _id: { $ne: req.params.id },
-      });
+      const existing = await SubjectMaster.findOne({ code: code });
       if (existing) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: "এই কোডটি অন্য একটি বিষয়ে ব্যবহৃত হচ্ছে",
-          });
+        return res.status(400).json({
+          success: false,
+          message: "এই কোডটি অন্য একটি বিষয়ে ব্যবহৃত হচ্ছে",
+        });
       }
     }
 
@@ -95,13 +86,11 @@ const updateSubject = async (req: Request, res: Response) => {
         .status(404)
         .json({ success: false, message: "বিষয়টি পাওয়া যায়নি" });
 
-    res
-      .status(200)
-      .json({
-        success: true,
-        message: "বিষয়টি হালনাগাদ করা হয়েছে",
-        data: subject,
-      });
+    res.status(200).json({
+      success: true,
+      message: "বিষয়টি হালনাগাদ করা হয়েছে",
+      data: subject,
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -114,12 +103,10 @@ const deleteSubject = async (req: Request, res: Response) => {
       "subjects.subjectId": req.params.id,
     });
     if (isUsed) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "এই বিষয়টি একটি শ্রেণিতে ব্যবহৃত হচ্ছে, তাই মুছা যাচ্ছে না",
-        });
+      return res.status(400).json({
+        success: false,
+        message: "এই বিষয়টি একটি শ্রেণিতে ব্যবহৃত হচ্ছে, তাই মুছা যাচ্ছে না",
+      });
     }
 
     const subject = await SubjectMaster.findByIdAndDelete(req.params.id);
@@ -170,22 +157,18 @@ const assignSubjectsToClass = async (req: Request, res: Response) => {
     for (const item of subjects) {
       const masterSub = await SubjectMaster.findById(item.subjectId);
       if (!masterSub) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: `বিষয়টি পাওয়া যায়নি: ${item.subjectId}`,
-          });
+        return res.status(400).json({
+          success: false,
+          message: `বিষয়টি পাওয়া যায়নি: ${item.subjectId}`,
+        });
       }
 
       const dist = item.markDistribution;
       if (!dist) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: `${masterSub.nameBn} এর জন্য নম্বর বিভাজন দেওয়া হয়নি`,
-          });
+        return res.status(400).json({
+          success: false,
+          message: `${masterSub.nameBn} এর জন্য নম্বর বিভাজন দেওয়া হয়নি`,
+        });
       }
 
       const sum =
@@ -211,13 +194,11 @@ const assignSubjectsToClass = async (req: Request, res: Response) => {
       classConfig.subjects = subjects;
       classConfig.updatedAt = new Date();
       await classConfig.save();
-      res
-        .status(200)
-        .json({
-          success: true,
-          message: "ক্লাসের বিষয় হালনাগাদ করা হয়েছে",
-          data: classConfig,
-        });
+      res.status(200).json({
+        success: true,
+        message: "ক্লাসের বিষয় হালনাগাদ করা হয়েছে",
+        data: classConfig,
+      });
     } else {
       // নতুন তৈরি
       classConfig = new ClassSubject({
@@ -229,13 +210,11 @@ const assignSubjectsToClass = async (req: Request, res: Response) => {
         subjects,
       });
       await classConfig.save();
-      res
-        .status(201)
-        .json({
-          success: true,
-          message: "ক্লাসের বিষয় নির্ধারণ করা হয়েছে",
-          data: classConfig,
-        });
+      res.status(201).json({
+        success: true,
+        message: "ক্লাসের বিষয় নির্ধারণ করা হয়েছে",
+        data: classConfig,
+      });
     }
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -250,12 +229,10 @@ const deleteClassSubjects = async (req: Request, res: Response) => {
         .status(404)
         .json({ success: false, message: "কনফিগারেশনটি পাওয়া যায়নি" });
 
-    res
-      .status(200)
-      .json({
-        success: true,
-        message: "ক্লাসের বিষয় কনফিগারেশন মুছে ফেলা হয়েছে",
-      });
+    res.status(200).json({
+      success: true,
+      message: "ক্লাসের বিষয় কনফিগারেশন মুছে ফেলা হয়েছে",
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
