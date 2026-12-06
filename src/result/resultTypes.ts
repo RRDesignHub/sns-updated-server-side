@@ -84,6 +84,7 @@ export interface IStudentSearchQuery {
   classRoll?: number | string;
   academicYear?: string;
   studentId?: string;
+  group?:string;
 }
 
 export interface IStudentSearchResponse {

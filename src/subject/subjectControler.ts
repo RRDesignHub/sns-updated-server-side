@@ -262,7 +262,14 @@ export const getClassSubjectsForResult = async (
     const { classId, academicYear } = req.params;
     const { group } = req.query;
 
-    const filter = { classId, academicYear, group: group || null };
+    const filter = {
+      $or: [
+        { classId: classId }, // যদি classId "Arts-9" হয়
+        { className: classId }, // যদি classId "9" হয় (যা ক্লায়েন্ট থেকে আসছে)
+      ],
+      academicYear,
+      group: group || null,
+    };
     const classConfig =
       await ClassSubject.findOne(filter).populate("subjects.subjectId");
 
@@ -302,7 +309,14 @@ export const getPublicClassSubjects = async (
     const { classId, academicYear } = req.params;
     const { group } = req.query;
 
-    const filter = { classId, academicYear, group: group || null };
+    const filter = {
+      $or: [
+        { classId: classId }, // যদি classId "Arts-9" হয়
+        { className: classId }, // যদি classId "9" হয় (যা ক্লায়েন্ট থেকে আসছে)
+      ],
+      academicYear,
+      group: group || null,
+    };
     const classConfig =
       await ClassSubject.findOne(filter).populate("subjects.subjectId");
 

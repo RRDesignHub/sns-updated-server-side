@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from "express";
+import mongoose from "mongoose";
 import createHttpError from "http-errors";
 import { IStudentSearchQuery, IStudentSearchResponse } from "./resultTypes";
 import studentModel from "./../student/studentModel";
@@ -15,7 +16,7 @@ const searchStudent = async (
   next: NextFunction,
 ) => {
   try {
-    const { className, classRoll, academicYear, studentId } =
+    const { className, classRoll, academicYear, studentId, group } =
       req.query as IStudentSearchQuery;
 
     let query: any = {};
@@ -29,7 +30,6 @@ const searchStudent = async (
       );
     }
 
-    // ✅ group এবং section যুক্ত করা হয়েছে
     const student = (await studentModel
       .findOne(query)
       .select(
@@ -50,7 +50,7 @@ const searchStudent = async (
         className: student.className,
         classId: student.className,
         section: student.section,
-        group: student.group,
+        group: student.group || group,
       },
     });
   } catch (error: any) {
@@ -121,7 +121,7 @@ const createResult = async (
 
     // ৩. ক্লাস কনফিগারেশন
     const classConfig = await ClassSubject.findOne({
-      classId,
+      $or: [{ classId: classId }, { className: classId }],
       academicYear,
       group: group || null,
     }).populate("subjects.subjectId");
@@ -361,6 +361,7 @@ const createResult = async (
 // ============================================================================
 // 📊 ৪. ফিল্টার করে রেজাল্ট দেখা (Get Filtered Results)
 // ============================================================================
+
 export const getFilteredResults = async (
   req: Request,
   res: Response,
@@ -368,11 +369,35 @@ export const getFilteredResults = async (
 ) => {
   try {
     const { className, academicYear, examId, status } = req.query;
-    let filter: any = {};
-    if (className) filter.className = className;
-    if (academicYear) filter.academicYear = academicYear;
-    if (examId) filter.examId = examId;
-    if (status) filter.status = status;
+    const filter: any = {};
+
+    if (className && String(className).trim() !== "") {
+      filter.className = String(className).trim();
+    }
+    if (academicYear && String(academicYear).trim() !== "") {
+      filter.academicYear = String(academicYear).trim();
+    }
+    if (status && String(status).trim() !== "") {
+      filter.status = String(status).trim();
+    }
+
+    // ✅ হাইয়ার রেজাল্ট ফিক্স: examId স্ট্রিং এবং ObjectId দুটোই চেক করবে
+    if (examId && String(examId).trim() !== "") {
+      const examIdStr = String(examId).trim();
+      const orConditions: any[] = [
+        { examId: examIdStr },
+        { "examSnapshot.examId": examIdStr },
+      ];
+
+      // যদি MongoDB ObjectId হয়ে থাকে
+      if (mongoose.Types.ObjectId.isValid(examIdStr)) {
+        orConditions.push({ examId: new mongoose.Types.ObjectId(examIdStr) });
+        orConditions.push({
+          "examSnapshot.examId": new mongoose.Types.ObjectId(examIdStr),
+        });
+      }
+      filter.$or = orConditions;
+    }
 
     if (Object.keys(filter).length === 0) {
       return res
@@ -382,47 +407,54 @@ export const getFilteredResults = async (
 
     const results = await Result.find(filter);
 
-    // রোল অনুযায়ী সাজানো
+    // রোল অনুযায়ী সাজানো (Safe parseInt)
     const sortedByRoll = [...results].sort((a, b) => {
-      const rollA = parseInt(a.studentSnapshot?.classRoll) || 0;
-      const rollB = parseInt(b.studentSnapshot?.classRoll) || 0;
+      const rollA =
+        parseInt(String(a.studentSnapshot?.classRoll || "0"), 10) || 0;
+      const rollB =
+        parseInt(String(b.studentSnapshot?.classRoll || "0"), 10) || 0;
       return rollA - rollB;
     });
 
-    // পজিশন ক্যালকুলেশন (GPA এবং Marks দিয়ে)
+    // পজিশন ক্যালকুলেশন
     const sortedByMarks = [...results].sort((a, b) => {
-      if (a.summary.averageGPA !== b.summary.averageGPA)
-        return b.summary.averageGPA - a.summary.averageGPA;
-      return b.summary.totalObtainedMarks - a.summary.totalObtainedMarks;
+      const gpaA = Number(a.summary?.averageGPA ?? 0);
+      const gpaB = Number(b.summary?.averageGPA ?? 0);
+      if (gpaA !== gpaB) return gpaB - gpaA;
+
+      const marksA = Number(a.summary?.totalObtainedMarks ?? 0);
+      const marksB = Number(b.summary?.totalObtainedMarks ?? 0);
+      return marksB - marksA;
     });
 
-    const positionMap = new Map();
+    const positionMap = new Map<string, number>();
     sortedByMarks.forEach((result, index) => {
       positionMap.set(result._id.toString(), index + 1);
     });
 
     const formattedResults = sortedByRoll.map((result) => ({
       _id: result._id,
-      studentName: result.studentSnapshot?.studentName,
-      studentRoll: result.studentSnapshot?.classRoll,
-      examName: result.examSnapshot?.name,
-      totalObtained: result.summary.totalObtainedMarks,
-      totalMax: result.summary.totalMaxMarks,
-      percentage: result.summary.overallPercentage,
-      grade: result.summary.finalGrade,
-      gpa: result.summary.averageGPA,
+      studentName: result.studentSnapshot?.studentName || "",
+      studentRoll: result.studentSnapshot?.classRoll || "",
+      examName: result.examSnapshot?.name || "",
+      totalObtained: Number(result.summary?.totalObtainedMarks ?? 0),
+      totalMax: Number(result.summary?.totalMaxMarks ?? 0),
+      percentage: Number(result.summary?.overallPercentage ?? 0),
+      grade: result.summary?.finalGrade ?? "-",
+      gpa: Number(result.summary?.averageGPA ?? 0),
       status: result.status,
       createdAt: result.createdAt,
       position: positionMap.get(result._id.toString()) || 0,
-      isFailed: !result.summary.isPassed,
+      isFailed: result.summary?.isPassed === false,
     }));
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: formattedResults,
       count: formattedResults.length,
     });
   } catch (error: any) {
+    console.error("getFilteredResults error:", error);
     return next(createHttpError(500, "ফলাফল আনতে ব্যর্থ হয়েছে"));
   }
 };
@@ -430,6 +462,7 @@ export const getFilteredResults = async (
 // ============================================================================
 // 🗑️ ৫. রেজাল্ট ডিলিট (Delete Result)
 // ============================================================================
+
 export const deleteResult = async (
   req: Request,
   res: Response,
@@ -462,7 +495,7 @@ export const getResultById = async (
 };
 
 // ============================================================================
-// 🏆 ৭. ফাইনাল ইভ্যালুয়েশন (Aggregate 4 Semesters)
+// 🏆 ৭. ফাইনাল ইভ্যালুয়েশন (Aggregate 4 Semesters - Primary Only)
 // ============================================================================
 export const getAggregateResultsByClass = async (
   req: Request,
@@ -502,7 +535,7 @@ export const getAggregateResultsByClass = async (
     const aggregateResults: any[] = [];
 
     for (const [studentId, studentResults] of groupedByStudent) {
-      if (studentResults.length !== 4) continue; // ৪টি সেমিস্টার না থাকলে বাদ
+      if (studentResults.length !== 4) continue;
 
       const sortedSemesters = [...studentResults].sort((a, b) => {
         const aExam = examMap.get(a.examId.toString());
@@ -513,70 +546,61 @@ export const getAggregateResultsByClass = async (
         const bDate = bExam?.startDate
           ? new Date(bExam.startDate).getTime()
           : 0;
-        if (aDate !== bDate) return aDate - bDate;
-        return (aExam?.name || "").localeCompare(bExam?.name || "");
+        return aDate - bDate;
       });
 
       const latestResult = sortedSemesters[sortedSemesters.length - 1];
 
-      let totalWorkdays = 0,
-        totalPresent = 0;
-      let totalMeetings = 0,
-        totalAttended = 0;
-      let totalFeeMonths = 0,
-        totalPaid = 0;
-      let totalDiscipline = 0;
+      const behavioralTableData = sortedSemesters.map((result, index) => {
+        return {
+          semesterName: `${index + 1}${index === 0 ? "ম" : index === 1 ? "য়" : index === 2 ? "য়" : "র্থ"} সেমিস্টার`,
+          attendance: result.behavioralData?.attendance?.marks || 0,
+          meetings: result.behavioralData?.meetings?.marks || 0,
+          fees: result.behavioralData?.fees?.marks || 0,
+          discipline: result.behavioralData?.discipline?.marks || 0,
+          total: result.behavioralData?.totalBehavioralMarks || 0,
+        };
+      });
 
       const subjectMarksMap = new Map<string, any>();
 
       for (let i = 0; i < sortedSemesters.length; i++) {
         const result = sortedSemesters[i];
-
-        // ✅ হাই স্কুলের ক্ষেত্রে behavioralData undefined থাকতে পারে
-        if (result.behavioralData) {
-          totalWorkdays += result.behavioralData.attendance.total || 0;
-          totalPresent += result.behavioralData.attendance.present || 0;
-          totalMeetings += result.behavioralData.meetings.total || 0;
-          totalAttended += result.behavioralData.meetings.attended || 0;
-          totalFeeMonths += result.behavioralData.fees.total || 0;
-          totalPaid += result.behavioralData.fees.paid || 0;
-          totalDiscipline += result.behavioralData.discipline.obtained || 0;
-        }
-
         for (const sub of result.subjectResults) {
-          const sid = sub.subjectId.toString();
-          if (!subjectMarksMap.has(sid)) {
-            subjectMarksMap.set(sid, {
+          // ✅ সাবজেক্ট আইডি বা কোড ইস্যু ফিক্স: nameBn এবং totalMarks দিয়ে ম্যাচ করছি
+          const subjectKey = `${sub.nameBn.trim()}-${sub.totalMarks}`;
+
+          if (!subjectMarksMap.has(subjectKey)) {
+            subjectMarksMap.set(subjectKey, {
               subjectId: sub.subjectId,
               name: sub.name,
               nameBn: sub.nameBn,
               code: sub.code,
               totalMarks: sub.totalMarks,
-              semesterMarks: [null, null, null, null],
-              presentCount: 0,
+              semesterMarks: [0, 0, 0, 0],
             });
           }
-          const entry = subjectMarksMap.get(sid)!;
+          const entry = subjectMarksMap.get(subjectKey)!;
           entry.semesterMarks[i] = sub.obtainedTotal;
-          entry.presentCount++;
         }
       }
 
       const subjectResults: any[] = [];
-      let totalObtained = 0,
-        totalMax = 0,
-        totalGPA = 0;
-      let passedCount = 0,
-        failedCount = 0;
+      let totalAverageObtained = 0;
+      let totalMaxMarks = 0;
+      let totalGPA = 0;
+      let passedCount = 0;
+      let failedCount = 0;
 
       for (const [, subInfo] of subjectMarksMap) {
         const validMarks = subInfo.semesterMarks.filter(
-          (m: any) => m !== null,
+          (m: any) => m !== null && m !== undefined,
         ) as number[];
         if (validMarks.length === 0) continue;
 
-        const avgMarks =
-          validMarks.reduce((a, b) => a + b, 0) / validMarks.length;
+        const sumMarks = validMarks.reduce((a, b) => a + b, 0);
+        const avgMarks = sumMarks / 4;
+
         const percentage = Math.round((avgMarks / subInfo.totalMarks) * 100);
         const passMarks = Math.ceil((subInfo.totalMarks * 33) / 100);
         const isPassed = Math.round(avgMarks) >= passMarks;
@@ -596,7 +620,6 @@ export const getAggregateResultsByClass = async (
           code: subInfo.code,
           totalMarks: subInfo.totalMarks,
           semesterMarks: subInfo.semesterMarks,
-          presentCount: subInfo.presentCount,
           averageMarks: Number(avgMarks.toFixed(2)),
           percentage,
           grade,
@@ -604,16 +627,19 @@ export const getAggregateResultsByClass = async (
           isPassed,
         });
 
-        totalObtained += avgMarks;
-        totalMax += subInfo.totalMarks;
+        totalAverageObtained += avgMarks;
+        totalMaxMarks += subInfo.totalMarks;
         totalGPA += gpa;
+
         if (isPassed) passedCount++;
         else failedCount++;
       }
 
       const hasAnyFailed = failedCount > 0;
       const overallPercentage =
-        totalMax > 0 ? Math.round((totalObtained / totalMax) * 100) : 0;
+        totalMaxMarks > 0
+          ? Number(((totalAverageObtained / totalMaxMarks) * 100).toFixed(2))
+          : 0;
 
       let finalGrade = "F";
       let averageGPA = 0;
@@ -634,34 +660,20 @@ export const getAggregateResultsByClass = async (
       aggregateResults.push({
         studentId,
         studentSnapshot: latestResult.studentSnapshot,
-        semesterCount: sortedSemesters.length,
-        semesters: sortedSemesters.map((r, idx) => {
-          const exam = examMap.get(r.examId.toString());
-          return {
-            semesterNumber: idx + 1,
-            resultId: r._id,
-            examId: r.examId,
-            examName: r.examSnapshot.name,
-            examStartDate: exam?.startDate,
-          };
-        }),
-        behavioral: {
-          attendance: {
-            totalWorkdays,
-            totalPresent,
-            totalAbsent: totalWorkdays - totalPresent,
-          },
-          meetings: { totalMeetings, totalAttended },
-          fees: { totalFeeMonths, totalPaid },
-          discipline: { totalObtained: totalDiscipline },
-        },
+        semesters: sortedSemesters.map((r, idx) => ({
+          semesterNumber: idx + 1,
+          resultId: r._id,
+          examId: r.examId,
+          examName: r.examSnapshot.name,
+        })),
+        behavioralTableData,
         subjectResults,
         summary: {
           totalSubjects: subjectResults.length,
           passedSubjects: passedCount,
           failedSubjects: failedCount,
-          totalObtained: Number(totalObtained.toFixed(2)),
-          totalMax,
+          totalObtained: Number(totalAverageObtained.toFixed(2)),
+          totalMax: totalMaxMarks,
           overallPercentage,
           averageGPA: Number(averageGPA.toFixed(2)),
           finalGrade,

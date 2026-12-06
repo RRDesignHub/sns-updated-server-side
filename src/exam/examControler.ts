@@ -141,36 +141,20 @@ export const getExamsByClass = async (
   next: NextFunction,
 ) => {
   try {
-    const { className, academicYear } = req.query;
+    const { className, section, academicYear } = req.query;
 
-    if (!className) {
-      const error = createHttpError(400, "Class name is required");
-      return next(error);
-    }
-
-    // Build query
+    // ✅ ক্লায়েন্ট যদি সরাসরি section পাঠায়, সেটাই ব্যবহার করব
     let query: any = {};
 
-    // For primary section (Play to Class 5)
-    const primaryClasses = [
-      "Play",
-      "Nursery",
-      "Class 1",
-      "Class 2",
-      "Class 3",
-      "Class 4",
-      "Class 5",
-      6,
-      7,
-      8,
-      9,
-      10,
-    ];
-
-    if (primaryClasses.includes(className as string)) {
-      query.section = "primary";
+    if (section) {
+      query.section = section;
+    } else if (className) {
+      // ✅ যদি section না পাঠায়, className থেকে বোঝার চেষ্টা করব
+      const primaryClasses = ["Play", "Nursery", "1", "2", "3", "4", "5"];
+      const isPrimary = primaryClasses.includes(String(className));
+      query.section = isPrimary ? "primary" : "higher";
     } else {
-      query.section = "higher";
+      return next(createHttpError(400, "Class name or section is required"));
     }
 
     if (academicYear) {
@@ -183,7 +167,7 @@ export const getExamsByClass = async (
       return res.status(200).json({
         success: true,
         data: [],
-        message: "No exams found for this class",
+        message: "No exams found for this section",
       });
     }
 
