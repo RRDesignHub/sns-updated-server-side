@@ -5,6 +5,7 @@ import {
   getAllStudents,
   getSingleStudent,
   deleteStudent,
+  getStudentsForAdmitCard,
 } from "./studentControler";
 
 const studentRouter = express.Router();
@@ -24,4 +25,6 @@ studentRouter.get("/:studentID", verifyToken, getSingleStudent);
 // DELETE: /api/students/:id
 studentRouter.delete("/:studentID", verifyToken, deleteStudent);
 
+// ✅ Admit Card API
+studentRouter.get("/class/admit-card", verifyToken, getStudentsForAdmitCard);
 export default studentRouter;

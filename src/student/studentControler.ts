@@ -280,4 +280,47 @@ const deleteStudent = async (
   }
 };
 
-export { addStudent, getAllStudents, getSingleStudent, deleteStudent };
+// ==========================================
+// GET STUDENTS FOR ADMIT CARD
+// ==========================================
+const getStudentsForAdmitCard = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { className, session, examName } = req.query;
+
+    if (!className || !session) {
+      return next(createHttpError(400, "শ্রেণি এবং শিক্ষাবর্ষ আবশ্যক"));
+    }
+
+    // ✅ ডাটাবেস থেকে স্টুডেন্ট খোঁজা
+    const students = await studentModel
+      .find({
+        className: className,
+        session: session,
+      })
+      .select(
+        "_id studentID studentName className classRoll fatherName motherName image session groupName sectionName",
+      )
+      .sort({ classRoll: 1 }); // রোল অনুযায়ী সাজানো
+
+    res.status(200).json({
+      success: true,
+      count: students.length,
+      examName: examName || "", // প্রিন্ট লেআউটে দেখানোর জন্য
+      data: students,
+    });
+  } catch (error: any) {
+    return next(createHttpError(500, error.message));
+  }
+};
+
+export {
+  addStudent,
+  getAllStudents,
+  getSingleStudent,
+  deleteStudent,
+  getStudentsForAdmitCard,
+};
