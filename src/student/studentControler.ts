@@ -317,10 +317,65 @@ const getStudentsForAdmitCard = async (
   }
 };
 
+// ==========================================
+// GET SEAT CARD DATA (Grouped by Class)
+// ==========================================
+const getSeatCardData = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { section, session } = req.query;
+
+    if (!section || !session) {
+      return next(createHttpError(400, "সেকশন এবং শিক্ষাবর্ষ আবশ্যক"));
+    }
+
+    // ✅ সেকশন অনুযায়ী ক্লাসের লিস্ট নির্ধারণ
+    const primaryClasses = ["Play", "Nursery", "1", "2", "3", "4", "5"];
+    const higherClasses = ["6", "7", "8", "9", "10"];
+    const targetClasses =
+      section === "primary" ? primaryClasses : higherClasses;
+
+    // ✅ ডাটাবেস থেকে স্টুডেন্ট খোঁজা (শুধু সক্রিয়)
+    const students = await studentModel
+      .find({
+        className: { $in: targetClasses },
+        session: session,
+        isActive: { $ne: false },
+      })
+      .select(
+        "_id studentName className classRoll session image groupName sectionName",
+      )
+      .sort({ className: 1, classRoll: 1 })
+      .lean();
+
+    // ✅ ক্লাস অনুযায়ী গ্রুপ করা
+    const classGroups = targetClasses.map((cls) => {
+      const classStudents = students.filter((s) => s.className === cls);
+      return {
+        className: cls,
+        totalStudents: classStudents.length,
+        students: classStudents,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      section,
+      session,
+      data: classGroups,
+    });
+  } catch (error: any) {
+    return next(createHttpError(500, error.message));
+  }
+};
 export {
   addStudent,
   getAllStudents,
   getSingleStudent,
   deleteStudent,
   getStudentsForAdmitCard,
+  getSeatCardData,
 };
